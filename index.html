@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ARGOS | Drone Detection Dashboard</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header class="topbar">
+        <div class="logo">
+            <img class="brand-logo" src="assets/ARGOS_logo_cream.svg" alt="ARGOS">
+            <span class="brand-caption">Aerial Rescue Geo-Located Observation System</span>
+        </div>
+        <div class="system-status connecting" id="api-status">
+            <span class="status-dot"></span>
+            <span id="api-status-text">CONNECTING TO API...</span>
+        </div>
+        <button type="button" class="feature-button sound-button" id="sound-toggle" aria-pressed="false" title="Enable spoken detection alerts">ENABLE SOUND</button>
+        <time class="header-time" id="current-time">00:00:00</time>
+    </header>
+
+    <main class="dashboard">
+        <aside class="panel left-panel" aria-label="Drone telemetry">
+            <div class="panel-heading">
+                <h2>DRONE STATUS</h2>
+                <span class="live-label" id="drone-live-label">OFFLINE</span>
+            </div>
+            <div class="drone-status">
+                <div class="status-indicator" id="drone-indicator"></div>
+                <div><h3 id="drone-status-title">Drone not connected</h3>
+                <p id="drone-status-description">MAVLink telemetry: not connected</p></div>
+            </div>
+            <div class="data-card"><p>ALTITUDE (LOCAL)</p><h2><span class="telemetry-value" id="drone-altitude">—</span> <span>m</span></h2></div>
+            <div class="data-card"><p>GPS COORDINATES</p><h2 class="small-value" id="drone-gps">—</h2></div>
+            <div class="data-card"><p>BATTERY</p><h2><span class="telemetry-value" id="drone-battery">—</span> <span>%</span></h2></div>
+            <div class="mission-control">
+                <button type="button" id="mission-button" disabled>START MISSION</button>
+                <p id="mission-state" role="status">Waiting for Raspberry Pi</p>
+            </div>
+            <div class="panel-divider"></div>
+            <div class="panel-heading">
+                <h2>DETECTION SUMMARY</h2>
+            </div>
+            <div class="data-card highlight-card">
+                <p>CONFIRMED DETECTIONS</p>
+                <h2 id="detection-count">0</h2>
+            </div>
+            <div class="data-card">
+                <p>LAST CONFIRMED DETECTION</p>
+                <h2 class="small-value" id="last-detection">—</h2>
+            </div>
+        </aside>
+
+        <section class="map-section" aria-label="Map and detection confirmation">
+            <div class="map-header">
+                <div>
+                    <h2>LIVE MAP</h2>
+                    <p id="connection-message">Loading detection data...</p>
+                </div>
+                <span class="map-status"><span id="map-gps-status">GPS unavailable</span> <span class="status-dot"></span></span>
+            </div>
+
+            <div class="map-stage">
+                <div id="map" aria-label="Map of confirmed detections"></div>
+
+                <!-- Covers the whole center section, including map header/footer -->
+                <div id="review-overlay" class="review-overlay" hidden>
+                    <section class="review-card" role="dialog" aria-modal="true" aria-labelledby="review-title">
+                        <div class="review-topline"><span>ARGOS — AI DETECTION</span><button type="button" class="feature-button" id="zoom-review" disabled>ZOOM PHOTO</button></div>
+                        <div class="review-photo-frame" id="review-photo-frame">
+                            <img class="review-backdrop" id="review-backdrop" alt="" aria-hidden="true">
+                            <img id="review-photo" alt="Drone camera capture awaiting operator review">
+                            <div id="review-photo-outline" class="review-photo-outline" hidden></div>
+                            <div id="review-box" class="review-box" hidden></div>
+                        </div>
+                        <div class="review-details">
+                            <h2 id="review-title">PERSON DETECTED</h2>
+                            <p id="review-confidence" class="review-confidence">Confidence: —</p>
+                            <p id="review-location" class="review-location">GPS at capture: —</p>
+                            <h3 class="review-question">Is this a person?</h3>
+                            <div class="review-actions">
+                                <button id="reject-button" type="button" class="review-button reject-button">NO — REJECT</button>
+                                <button id="approve-button" type="button" class="review-button approve-button">YES — CONFIRM</button>
+                            </div>
+                            <p id="review-error" class="review-error" role="alert"></p>
+                        </div>
+                    </section>
+                </div>
+            </div>
+
+            <div class="map-footer">
+                <span>MAP SOURCE: OPENSTREETMAP</span>
+                <span><span id="map-route-status">TRACK: 0 POINTS</span></span>
+            </div>
+        </section>
+
+        <aside class="panel right-panel" aria-label="Confirmed detection history">
+            <div class="panel-heading">
+                <h2>DETECTION HISTORY</h2>
+                <span class="count-label" id="history-count">0 EVENTS</span>
+            </div>
+            <div id="detection-list" class="detection-list">
+                <p class="empty-message">Loading detections...</p>
+            </div>
+            <div class="panel-divider"></div>
+            <div class="panel-heading selected-heading">
+                <h2>SELECTED DETECTION</h2>
+                <button type="button" id="undo-removal" title="No removed detections to restore" disabled>UNDO</button>
+            </div>
+            <div id="selected-detection" class="selected-detection">
+                <p>NO DETECTION SELECTED</p>
+                <h3>Select an event from the history</h3>
+            </div>
+        </aside>
+    </main>
+
+    <dialog id="capture-dialog" class="operator-dialog capture-dialog" aria-labelledby="capture-title">
+        <div class="operator-dialog-header">
+            <h2 id="capture-title">CONFIRMED CAPTURE</h2>
+            <div class="capture-header-actions"><button type="button" class="feature-button" id="zoom-confirmed" disabled>ZOOM PHOTO</button><button type="button" class="operator-close" id="close-capture" aria-label="Close capture">×</button></div>
+        </div>
+        <img id="confirmed-photo" alt="Confirmed drone camera capture">
+        <p id="capture-photo-error" role="alert" hidden>Photo could not be loaded.</p>
+        <div id="capture-metadata" class="capture-metadata"></div>
+    </dialog>
+
+    <dialog id="zoom-dialog" class="operator-dialog zoom-dialog" aria-labelledby="zoom-title">
+        <div class="operator-dialog-header">
+            <h2 id="zoom-title">INSPECT CAPTURE</h2>
+            <button type="button" class="operator-close" id="close-zoom" aria-label="Close photo zoom">×</button>
+        </div>
+        <div class="zoom-toolbar" aria-label="Photo zoom controls">
+            <button type="button" class="feature-button" id="zoom-out" aria-label="Zoom out">−</button>
+            <output id="zoom-level" aria-live="polite">100%</output>
+            <button type="button" class="feature-button" id="zoom-in" aria-label="Zoom in">+</button>
+            <button type="button" class="feature-button" id="zoom-reset">RESET</button>
+            <span class="zoom-hint">Scroll to zoom · Drag to pan</span>
+        </div>
+        <div id="zoom-viewport" class="zoom-viewport" tabindex="0" aria-label="Zoomed photo; use scrollbars or drag to move">
+            <div id="zoom-canvas" class="zoom-canvas">
+                <div id="zoom-image-wrap" class="zoom-image-wrap">
+                    <img id="zoom-image" alt="Drone capture for detailed inspection" draggable="false">
+                    <div id="zoom-box" class="zoom-box" hidden></div>
+                </div>
+            </div>
+        </div>
+        <p id="zoom-error" role="alert" hidden>Photo could not be loaded.</p>
+        <p class="zoom-footer">Digital magnification · 100% is fit to window · ESC to return</p>
+    </dialog>
+
+    <dialog id="remove-dialog" class="operator-dialog remove-dialog" aria-labelledby="remove-title">
+        <div class="operator-dialog-header"><h2 id="remove-title">ARE YOU SURE?</h2></div>
+        <p id="remove-description"></p>
+        <p>It will disappear from the active history and map. The original record and photo are retained.</p>
+        <div class="operator-dialog-actions">
+            <button type="button" id="cancel-remove">CANCEL</button>
+            <button type="button" class="danger-action" id="confirm-remove">REMOVE</button>
+        </div>
+        <p id="remove-error" role="alert"></p>
+    </dialog>
+    <div id="operator-notice" class="operator-notice" role="status" hidden>
+        <span id="operator-notice-text"></span>
+        <button type="button" id="dismiss-notice" aria-label="Dismiss message">×</button>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="script.js"></script>
+</body>
+</html>
