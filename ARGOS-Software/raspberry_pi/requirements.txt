@@ -1,0 +1,7 @@
+# Raspberry Pi OS supplies Picamera2. See docs/setup.md for the camera environment.
+ultralytics==8.4.220
+ncnn
+opencv-python
+pymavlink
+pyserial
+requests
